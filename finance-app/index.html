@@ -2,14 +2,16 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="touch-action" content="manipulation">
 <title>مصاريفي - Finance Tracker</title>
 <meta name="claude:search" content="Personal finance tracker app in Arabic and English. Track expenses, debts, savings, monthly bills and commitments. PWA installable on phone home screen. Dark and light theme with export/import backup.">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#1a5c3a">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -74,7 +76,9 @@
 }
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-html, body { height: 100%; }
+html { height: 100%; touch-action: manipulation; -webkit-text-size-adjust: 100%; }
+body { height: 100%; touch-action: manipulation; overscroll-behavior: none; }
+input, select, textarea { font-size: 16px !important; touch-action: manipulation; }
 body {
   font-family: var(--font-ar);
   background: var(--bg);
@@ -333,6 +337,8 @@ const i18n = {
     day_of_month: 'يوم من الشهر',
     add_commitment: 'إضافة التزام', commitment_name: 'اسم الالتزام',
     no_commitments: 'لا توجد التزامات',
+    link_to_commitment: 'ربط بالتزام', no_link: 'بدون ربط',
+    paid_of: 'مدفوع من', remaining: 'المتبقي', payments: 'الدفعات',
     needs: 'الحاجات', add_need: 'إضافة حاجة', need_name: 'اسم الحاجة',
     priority: 'الأولوية', high: 'عالية', medium: 'متوسطة', low: 'منخفضة',
     no_needs: 'لا توجد حاجات', bought: 'تم الشراء',
@@ -365,6 +371,8 @@ const i18n = {
     day_of_month: 'Day of month',
     add_commitment: 'Add Commitment', commitment_name: 'Commitment Name',
     no_commitments: 'No commitments',
+    link_to_commitment: 'Link to Commitment', no_link: 'No link',
+    paid_of: 'Paid of', remaining: 'Remaining', payments: 'Payments',
     needs: 'Needs', add_need: 'Add Need', need_name: 'Need Name',
     priority: 'Priority', high: 'High', medium: 'Medium', low: 'Low',
     no_needs: 'No needs listed', bought: 'Bought',
@@ -630,12 +638,29 @@ function renderMonthly() {
     html += `<div class="empty" style="padding:20px">${t('no_commitments')}</div>`;
   } else {
     state.commitments.forEach(c => {
-      html += `<div class="checkbox-row">
-        <input type="checkbox" ${c.done?'checked':''} onchange="toggleCommitment('${c.id}')">
-        <div style="flex:1"><span style="${c.done?'text-decoration:line-through;opacity:0.5':''}">${esc(c.name)}</span>
-        ${c.amount ? `<span style="font-size:0.8rem;color:var(--text-secondary);margin-inline-start:8px">${fmt(c.amount)}</span>` : ''}
-        ${c.date ? `<div style="font-size:0.7rem;color:var(--text-secondary)">${c.date}</div>` : ''}</div>
-        <button class="delete-btn" onclick="deleteCommitment('${c.id}')">✕</button></div>`;
+      const paid = c.amount ? getCommitmentPaid(c.id) : 0;
+      const total = Number(c.amount) || 0;
+      const remaining = total - paid;
+      const pct = total > 0 ? Math.min(100, (paid/total*100)).toFixed(0) : 0;
+      const linkedExpenses = state.expenses.filter(e => e.commitmentId === c.id);
+      html += `<div style="padding:10px 0;border-bottom:1px solid var(--border)">
+        <div class="checkbox-row" style="padding:0">
+          <input type="checkbox" ${c.done?'checked':''} onchange="toggleCommitment('${c.id}')">
+          <div style="flex:1"><span style="${c.done?'text-decoration:line-through;opacity:0.5':''};font-weight:500">${esc(c.name)}</span>
+          ${c.date ? `<div style="font-size:0.7rem;color:var(--text-secondary)">${c.date}</div>` : ''}</div>
+          <button class="delete-btn" onclick="deleteCommitment('${c.id}')">✕</button></div>
+        ${total > 0 ? `<div style="margin-top:6px;padding-inline-start:26px">
+          <div style="display:flex;justify-content:space-between;font-size:0.78rem;margin-bottom:4px">
+            <span>${t('paid_of')}: ${fmt(paid)} / ${fmt(total)}</span>
+            <span style="color:${remaining>0?'var(--warning)':'var(--success)'}">${t('remaining')}: ${fmt(Math.max(0,remaining))}</span></div>
+          <div class="progress-bar"><div class="progress-fill" style="width:${pct}%;background:${remaining>0?'var(--warning)':'var(--success)'}"></div></div>
+          ${linkedExpenses.length > 0 ? `<div style="margin-top:6px;font-size:0.72rem;color:var(--text-secondary)">
+            <div style="font-weight:500;margin-bottom:2px">${t('payments')}:</div>
+            ${linkedExpenses.map(e => `<div style="display:flex;justify-content:space-between;padding:2px 0">
+              <span>${e.date} - ${esc(e.description)}</span><span>${fmt(e.amount)}</span></div>`).join('')}
+          </div>` : ''}
+        </div>` : ''}
+      </div>`;
     });
   }
   html += '</div>';
@@ -722,17 +747,37 @@ function closeModal() { $('modalContainer').innerHTML = ''; }
 
 function showExpenseModal() {
   const cats = CATEGORIES.map(c => `<option value="${c}">${t(c)}</option>`).join('');
+  const activeCommitments = state.commitments.filter(c => !c.done && c.amount);
+  const commitOpts = activeCommitments.map(c => {
+    const paid = getCommitmentPaid(c.id);
+    const remaining = Number(c.amount) - paid;
+    return `<option value="${c.id}">${esc(c.name)} (${t('remaining')}: ${fmt(remaining)})</option>`;
+  }).join('');
+  const commitField = activeCommitments.length > 0 ? `
+    <div class="form-group"><label class="form-label">${t('link_to_commitment')}</label>
+    <select id="mCommit" class="form-select"><option value="">${t('no_link')}</option>${commitOpts}</select></div>` : '';
   showModal(t('add_expense'), `
     <div class="form-group"><label class="form-label">${t('amount')}</label><input id="mAmount" class="form-input" type="number" inputmode="decimal"></div>
     <div class="form-group"><label class="form-label">${t('description')}</label><input id="mDesc" class="form-input"></div>
     <div class="form-row"><div class="form-group"><label class="form-label">${t('category')}</label><select id="mCat" class="form-select">${cats}</select></div>
-    <div class="form-group"><label class="form-label">${t('date')}</label><input id="mDate" class="form-input" type="date" value="${today()}"></div></div>`,
+    <div class="form-group"><label class="form-label">${t('date')}</label><input id="mDate" class="form-input" type="date" value="${today()}"></div></div>
+    ${commitField}`,
     function() {
       const amount = $('mAmount').value; const desc = $('mDesc').value;
       if (!amount || !desc) return;
-      state.expenses.push({ id: uid(), amount, description: desc, category: $('mCat').value, date: $('mDate').value });
+      const commitId = $('mCommit') ? $('mCommit').value : '';
+      state.expenses.push({ id: uid(), amount, description: desc, category: $('mCat').value, date: $('mDate').value, commitmentId: commitId || undefined });
+      if (commitId) {
+        const c = state.commitments.find(c => c.id === commitId);
+        const paid = getCommitmentPaid(commitId) + Number(amount);
+        if (c && paid >= Number(c.amount)) c.done = true;
+      }
       saveState(); closeModal(); renderTab();
     });
+}
+
+function getCommitmentPaid(commitId) {
+  return state.expenses.filter(e => e.commitmentId === commitId).reduce((s, e) => s + Number(e.amount), 0);
 }
 
 function showIncomeModal() {
